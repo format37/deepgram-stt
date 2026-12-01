@@ -66,17 +66,30 @@ def save_results(response, output_base: str = "transcript"):
     utterances = results.utterances if hasattr(results, "utterances") else results.get("utterances", [])
 
     if utterances:
+        # Consecutive utterances of the same speaker are merged into one batch
+        batch_speaker = None
+        batch_text = []
+
         for utt in utterances:
-            speaker = utt.speaker if hasattr(utt, "speaker") else utt.get("speaker", 0)
+            speaker = int(utt.speaker if hasattr(utt, "speaker") else utt.get("speaker", 0))
             transcript = utt.transcript if hasattr(utt, "transcript") else utt.get("transcript", "")
             start = utt.start if hasattr(utt, "start") else utt.get("start", 0)
 
-            # Speaker-labeled format
-            text_lines.append(f"[Speaker {speaker}] - {transcript}")
+            # Speaker-labeled format: one line per speaker batch
+            if speaker != batch_speaker:
+                if batch_text:
+                    text_lines.append(f"[Speaker {batch_speaker}] - {' '.join(batch_text)}")
+                batch_speaker = speaker
+                batch_text = []
+            if transcript:
+                batch_text.append(transcript)
 
-            # YouTube timestamp format
+            # YouTube timestamp format: one line per utterance
             timestamp = format_timestamp(start)
             youtube_lines.append(f"{timestamp} [Speaker {speaker}] {transcript}")
+
+        if batch_text:
+            text_lines.append(f"[Speaker {batch_speaker}] - {' '.join(batch_text)}")
     else:
         # Fallback: use channels/alternatives with word-level diarization
         channels = results.channels if hasattr(results, "channels") else results.get("channels", [])
@@ -95,7 +108,7 @@ def save_results(response, output_base: str = "transcript"):
                 current_start = 0
 
                 for word in words:
-                    speaker = word.speaker if hasattr(word, "speaker") else word.get("speaker", 0)
+                    speaker = int(word.speaker if hasattr(word, "speaker") else word.get("speaker", 0))
                     text = word.punctuated_word if hasattr(word, "punctuated_word") else word.get("punctuated_word", word.get("word", ""))
                     start = word.start if hasattr(word, "start") else word.get("start", 0)
 
@@ -305,7 +318,7 @@ def main():
     utterances = results.utterances if hasattr(results, "utterances") else results.get("utterances", [])
 
     for utt in utterances[:5]:  # Show first 5 utterances
-        speaker = utt.speaker if hasattr(utt, "speaker") else utt.get("speaker", 0)
+        speaker = int(utt.speaker if hasattr(utt, "speaker") else utt.get("speaker", 0))
         transcript = utt.transcript if hasattr(utt, "transcript") else utt.get("transcript", "")
         print(f"[Speaker {speaker}] - {transcript}")
 
